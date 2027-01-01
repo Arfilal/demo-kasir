@@ -1,0 +1,213 @@
+/* ══════════════════════════════════════════════════════════
+   SyntaxLab Kasir & Laba — gaya kustom
+   Sistem desain monokrom minimal: #F8FAFC / #FFFFFF /
+   border #E2E8F0 / aksen zinc-900 (#18181B)
+   ══════════════════════════════════════════════════════════ */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', ui-sans-system, system-ui, sans-serif;
+}
+
+/* Alpine: sembunyikan elemen sebelum Alpine siap */
+[x-cloak] {
+  display: none !important;
+}
+
+/* ── Kartu permukaan ── */
+.card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+/* ── Kotak ikon KPI ── */
+.icon-box {
+  display: grid;
+  place-items: center;
+  height: 2rem;
+  width: 2rem;
+  border-radius: 0.5rem;
+  background: #f4f4f5;
+  color: #52525b;
+  flex-shrink: 0;
+}
+
+/* ── Tombol ── */
+.btn-primary {
+  background: #18181b;
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  transition: background-color 0.15s ease, transform 0.05s ease;
+}
+.btn-primary:hover {
+  background: #27272a;
+}
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-outline {
+  background: #ffffff;
+  color: #27272a;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+}
+.btn-outline:hover {
+  background: #fafafa;
+  border-color: #cbd5e1;
+}
+.btn-outline:active {
+  transform: scale(0.98);
+}
+
+/* ── Input form ── */
+.field {
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  color: #18181b;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field::placeholder {
+  color: #a1a1aa;
+}
+.field:focus {
+  outline: none;
+  border-color: #18181b;
+  box-shadow: 0 0 0 3px rgb(24 24 27 / 0.08);
+}
+
+/* Sembunyikan spinner input angka agar tampilan bersih */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* ── Slider margin ── */
+.slider {
+  accent-color: #18181b;
+  height: 1.5rem;
+  cursor: pointer;
+}
+
+/* ── State aktif navigasi & switcher peran (dipakai via :class Alpine) ── */
+.nav-active {
+  background: #f4f4f5 !important;
+  color: #18181b !important;
+  font-weight: 600;
+}
+.role-active {
+  background: #18181b !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+}
+
+/* ── Baris pemilih item struk ── */
+.stepper-idle {
+  border-color: #e2e8f0;
+  background: #ffffff;
+}
+.stepper-active {
+  border-color: #18181b;
+  background: #fafafa;
+}
+
+/* ── Badge status semantik (hanya indikator kecil) ── */
+.badge-emerald {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+
+.badge-amber {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #b45309;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+
+/* ── Scrollbar halus ── */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Seleksi teks ── */
+::selection {
+  background: #e4e4e7;
+}
+
+/* Fokus yang terlihat untuk aksesibilitas keyboard */
+:focus-visible {
+  outline: 2px solid #18181b;
+  outline-offset: 2px;
+}
+.field:focus-visible {
+  outline: none;
+}
+
+/* ── Cetak struk: hanya nota (#receiptPreview) yang tercetak ── */
+@page {
+  size: 80mm auto;
+  margin: 2mm;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #receiptPreview,
+  #receiptPreview * {
+    visibility: visible;
+  }
+  #receiptPreview {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    border: none !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    font-size: 12px;
+    color: #18181b;
+  }
+}

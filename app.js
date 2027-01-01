@@ -1,0 +1,575 @@
+/* ══════════════════════════════════════════════════════════
+   SyntaxLab Kasir & Laba — logika aplikasi (SPA demo)
+   Alpine.js + Chart.js + localStorage (tanpa backend)
+   ══════════════════════════════════════════════════════════ */
+
+const WA_NUMBER = '6281392684232';
+const STORAGE_KEY = 'syntaxlab-kasir:v1';
+const DEFAULT_STORE_NAME = 'Kopi Senja Nusantara';
+
+/* Instance Chart.js disimpan di luar state Alpine agar tidak ter-proxy
+   (Alpine mem-proxy objek reaktif; instance Chart bisa rusak karenanya). */
+let chartInstance = null;
+
+/* Data 6 hari sebelumnya (statis). Hari ke-7 dihitung dari transaksi hari ini. */
+const SAMPLE_HISTORY = [
+  { omzet: 145000, laba: 68000 },
+  { omzet: 189000, laba: 95000 },
+  { omzet: 162000, laba: 78000 },
+  { omzet: 210000, laba: 112000 },
+  { omzet: 178000, laba: 89000 },
+  { omzet: 235000, laba: 128000 },
+];
+
+/* ── Helper format & tanggal ─────────────────────────────── */
+function fmtRupiah(n) {
+  const v = Math.round(Number(n) || 0);
+  return 'Rp ' + v.toLocaleString('id-ID');
+}
+
+function fmtCompact(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 1000) return 'Rp ' + Math.round(v / 1000) + 'rb';
+  return fmtRupiah(v);
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function dateStr(d) {
+  const date = d || new Date();
+  return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+}
+
+function timeStr(d) {
+  const date = d || new Date();
+  return pad2(date.getHours()) + ':' + pad2(date.getMinutes());
+}
+
+function makeId(prefix) {
+  return prefix + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+}
+
+function sampleDayLabels() {
+  const fmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' });
+  const labels = [];
+  for (let i = 6; i >= 1; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    labels.push(fmt.format(d).replace('.', ''));
+  }
+  return labels;
+}
+
+/* ── Data awal (seed) ────────────────────────────────────── */
+function seedProducts() {
+  return [
+    { id: 'p1', name: 'Es Kopi Susu Aren', sku: 'KSN-001', cost: 8000, price: 18000 },
+    { id: 'p2', name: 'Americano Ice', sku: 'KSN-002', cost: 6500, price: 15000 },
+    { id: 'p3', name: 'Croissant Butter', sku: 'KSN-003', cost: 9000, price: 20000 },
+    { id: 'p4', name: 'Matcha Latte', sku: 'KSN-004', cost: 10000, price: 22000 },
+  ];
+}
+
+function seedTransactions(products) {
+  const byName = (name) => products.find((p) => p.name === name) || products[0];
+  const make = (name, qty, minutesAgo) => {
+    const p = byName(name);
+    const d = new Date(Date.now() - minutesAgo * 60000);
+    return {
+      id: makeId('tx'),
+      productId: p.id,
+      name: p.name,
+      qty: qty,
+      cost: p.cost,
+      price: p.price,
+      total: p.price * qty,
+      date: dateStr(d),
+      time: timeStr(d),
+      status: 'Lunas',
+    };
+  };
+  return [
+    make('Es Kopi Susu Aren', 2, 120),
+    make('Americano Ice', 1, 65),
+    make('Matcha Latte', 1, 30),
+  ];
+}
+
+function loadStored() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   Komponen utama Alpine
+   ══════════════════════════════════════════════════════════ */
+document.addEventListener('alpine:init', () => {
+  Alpine.data('posApp', () => ({
+    storeName: DEFAULT_STORE_NAME,
+    role: 'owner', // 'owner' | 'kasir'
+    activeTab: 'dashboard', // 'dashboard' | 'hpp' | 'struk'
+    products: [],
+    transactions: [],
+
+    modalOpen: false,
+    newProduct: { name: '', sku: '', cost: '', price: '' },
+
+    hpp: { name: '', material: '', packagingOp: '', margin: 45 },
+
+    receipt: { buyer: '', payment: 'Tunai', note: '', qtys: {} },
+    copyFeedback: false,
+    copyTimer: null,
+
+    /* ── Siklus hidup ── */
+    init() {
+      const stored = loadStored();
+      if (stored) {
+        this.storeName = stored.storeName || DEFAULT_STORE_NAME;
+        this.role = stored.role === 'kasir' ? 'kasir' : 'owner';
+        this.products = Array.isArray(stored.products) ? stored.products : seedProducts();
+        this.transactions = Array.isArray(stored.transactions)
+          ? stored.transactions
+          : seedTransactions(this.products);
+      } else {
+        this.products = seedProducts();
+        this.transactions = seedTransactions(this.products);
+        this.save();
+      }
+      this.ensureReceiptQtys();
+      // DOM sudah ter-parse (script di akhir body); beri jeda 0 agar layout final.
+      setTimeout(() => this.initChart(), 0);
+    },
+
+    save() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            storeName: this.storeName,
+            role: this.role,
+            products: this.products,
+            transactions: this.transactions,
+          })
+        );
+      } catch (e) {
+        /* localStorage tidak tersedia (mode privat dsb.) — demo tetap berjalan di memori */
+      }
+    },
+
+    /* ── Navigasi & peran ── */
+    setTab(tab) {
+      this.activeTab = tab;
+      if (tab === 'dashboard') {
+        setTimeout(() => {
+          if (chartInstance) chartInstance.resize();
+          this.updateChart();
+        }, 0);
+      }
+    },
+
+    setRole(role) {
+      this.role = role;
+      this.save();
+      this.updateChart();
+    },
+
+    scrollToCatalog() {
+      const el = document.getElementById('katalogKasir');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+
+    resetDemo() {
+      if (!confirm('Reset seluruh simulasi ke data awal? Produk, transaksi, nama toko, dan peran akan kembali seperti semula.')) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (e) { /* abaikan */ }
+      this.storeName = DEFAULT_STORE_NAME;
+      this.role = 'owner';
+      this.products = seedProducts();
+      this.transactions = seedTransactions(this.products);
+      this.receipt = { buyer: '', payment: 'Tunai', note: '', qtys: {} };
+      this.hpp = { name: '', material: '', packagingOp: '', margin: 45 };
+      this.newProduct = { name: '', sku: '', cost: '', price: '' };
+      this.modalOpen = false;
+      this.copyFeedback = false;
+      this.ensureReceiptQtys();
+      this.save();
+      this.setTab('dashboard');
+      this.updateChart();
+    },
+
+    /* ── Format ── */
+    rupiah(n) {
+      return fmtRupiah(n);
+    },
+
+    /* ── Transaksi hari ini & KPI ── */
+    todayTransactions() {
+      const today = dateStr();
+      return this.transactions.filter((tx) => tx.date === today);
+    },
+
+    todayTransactionsDesc() {
+      return this.todayTransactions().slice().reverse();
+    },
+
+    todayCount() {
+      return this.todayTransactions().length;
+    },
+
+    totalOmzet() {
+      return this.todayTransactions().reduce((sum, tx) => sum + (Number(tx.total) || 0), 0);
+    },
+
+    totalModal() {
+      return this.todayTransactions().reduce((sum, tx) => sum + (Number(tx.cost) || 0) * (Number(tx.qty) || 0), 0);
+    },
+
+    totalLaba() {
+      return this.totalOmzet() - this.totalModal();
+    },
+
+    marginLabel() {
+      const omzet = this.totalOmzet();
+      if (!omzet) return '0%';
+      const pct = (this.totalLaba() / omzet) * 100;
+      return pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+    },
+
+    bestSeller() {
+      const counts = {};
+      this.todayTransactions().forEach((tx) => {
+        const key = tx.productId || tx.name;
+        if (!counts[key]) counts[key] = { name: tx.name, qty: 0 };
+        counts[key].qty += Number(tx.qty) || 0;
+      });
+      let best = null;
+      Object.values(counts).forEach((item) => {
+        if (!best || item.qty > best.qty) best = item;
+      });
+      return best;
+    },
+
+    bestSellerName() {
+      const best = this.bestSeller();
+      return best ? best.name : '—';
+    },
+
+    bestSellerQtyLabel() {
+      const best = this.bestSeller();
+      return best ? best.qty + ' terjual hari ini' : 'Belum ada penjualan';
+    },
+
+    addSale(product) {
+      if (!product) return;
+      const now = new Date();
+      this.transactions.push({
+        id: makeId('tx'),
+        productId: product.id,
+        name: product.name,
+        qty: 1,
+        cost: Number(product.cost) || 0,
+        price: Number(product.price) || 0,
+        total: Number(product.price) || 0,
+        date: dateStr(now),
+        time: timeStr(now),
+        status: 'Lunas',
+      });
+      this.save();
+      this.updateChart();
+    },
+
+    deleteTransaction(id) {
+      this.transactions = this.transactions.filter((tx) => tx.id !== id);
+      this.save();
+      this.updateChart();
+    },
+
+    /* ── Grafik Chart.js ── */
+    omzetSeries() {
+      return SAMPLE_HISTORY.map((d) => d.omzet).concat([this.totalOmzet()]);
+    },
+
+    labaSeries() {
+      return SAMPLE_HISTORY.map((d) => d.laba).concat([this.totalLaba()]);
+    },
+
+    initChart() {
+      const canvas = document.getElementById('omzetChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: sampleDayLabels().concat(['Hari Ini']),
+          datasets: [
+            {
+              label: 'Omzet',
+              data: this.omzetSeries(),
+              backgroundColor: '#18181B',
+              borderRadius: 4,
+              barPercentage: 0.62,
+              categoryPercentage: 0.7,
+            },
+            {
+              label: 'Laba Bersih',
+              data: this.labaSeries(),
+              backgroundColor: '#CBD5E1',
+              borderRadius: 4,
+              barPercentage: 0.62,
+              categoryPercentage: 0.7,
+              hidden: this.role !== 'owner',
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: {
+                usePointStyle: true,
+                pointStyle: 'circle',
+                boxWidth: 6,
+                boxHeight: 6,
+                padding: 16,
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 11, weight: '600' },
+                color: '#52525B',
+              },
+            },
+            tooltip: {
+              backgroundColor: '#18181B',
+              padding: 10,
+              cornerRadius: 8,
+              displayColors: false,
+              titleFont: { family: '"Plus Jakarta Sans", sans-serif', size: 12, weight: '700' },
+              bodyFont: { family: '"Plus Jakarta Sans", sans-serif', size: 12 },
+              callbacks: {
+                label: (ctx) => ' ' + ctx.dataset.label + ': ' + fmtRupiah(ctx.parsed.y),
+              },
+            },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              border: { display: false },
+              ticks: {
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 10 },
+                color: '#71717A',
+                maxRotation: 0,
+                autoSkip: true,
+                maxTicksLimit: 7,
+              },
+            },
+            y: {
+              grid: { color: '#EEF2F7' },
+              border: { display: false },
+              ticks: {
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 10 },
+                color: '#71717A',
+                maxTicksLimit: 5,
+                callback: (v) => fmtCompact(v),
+              },
+            },
+          },
+        },
+      });
+    },
+
+    updateChart() {
+      if (!chartInstance) return;
+      chartInstance.data.datasets[0].data = this.omzetSeries();
+      chartInstance.data.datasets[1].data = this.labaSeries();
+      chartInstance.data.datasets[1].hidden = this.role !== 'owner';
+      chartInstance.update();
+    },
+
+    /* ── Produk ── */
+    ensureReceiptQtys() {
+      const qtys = Object.assign({}, this.receipt.qtys);
+      let changed = false;
+      this.products.forEach((p) => {
+        if (!(p.id in qtys)) {
+          qtys[p.id] = 0;
+          changed = true;
+        }
+      });
+      if (changed) this.receipt.qtys = qtys;
+    },
+
+    nextSku() {
+      return 'PRD-' + String(this.products.length + 1).padStart(3, '0');
+    },
+
+    addProductFromModal() {
+      const name = (this.newProduct.name || '').trim();
+      const cost = Math.max(0, Math.round(Number(this.newProduct.cost) || 0));
+      const price = Math.max(0, Math.round(Number(this.newProduct.price) || 0));
+      if (!name || price <= 0) return;
+
+      this.products.push({
+        id: makeId('p'),
+        name: name,
+        sku: (this.newProduct.sku || '').trim() || this.nextSku(),
+        cost: cost,
+        price: price,
+      });
+      this.ensureReceiptQtys();
+      this.save();
+      this.modalOpen = false;
+      this.newProduct = { name: '', sku: '', cost: '', price: '' };
+    },
+
+    newProductMarginLabel() {
+      const cost = Number(this.newProduct.cost) || 0;
+      const price = Number(this.newProduct.price) || 0;
+      if (cost <= 0 || price <= 0) return '';
+      const pct = ((price - cost) / price) * 100;
+      return 'Margin kotor ' + pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '% · laba ' + fmtRupiah(price - cost) + ' per pcs';
+    },
+
+    /* ── Kalkulator HPP ── */
+    hppTotal() {
+      return (Number(this.hpp.material) || 0) + (Number(this.hpp.packagingOp) || 0);
+    },
+
+    hppPrice() {
+      const cost = this.hppTotal();
+      if (cost <= 0) return 0;
+      // Margin 100% tidak terdefinisi secara matematis → clamp ke 99% agar bebas error.
+      const margin = Math.min(Math.max(Number(this.hpp.margin) || 0, 0), 99);
+      return Math.round(cost / (1 - margin / 100));
+    },
+
+    hppProfit() {
+      return this.hppPrice() - this.hppTotal();
+    },
+
+    hppProjection() {
+      // Asumsi 30 pcs/hari × 30 hari.
+      return this.hppProfit() * 30 * 30;
+    },
+
+    saveHppToCatalog() {
+      const name = (this.hpp.name || '').trim();
+      const cost = Math.round(this.hppTotal());
+      const price = this.hppPrice();
+      if (!name || cost <= 0 || price <= 0) return;
+
+      this.products.push({
+        id: makeId('p'),
+        name: name,
+        sku: this.nextSku(),
+        cost: cost,
+        price: price,
+      });
+      this.ensureReceiptQtys();
+      this.save();
+      this.setTab('dashboard');
+    },
+
+    /* ── Cetak Struk ── */
+    qtyOf(productId) {
+      return Number(this.receipt.qtys[productId]) || 0;
+    },
+
+    changeQty(productId, delta) {
+      const next = Math.max(0, Math.min(99, this.qtyOf(productId) + delta));
+      this.receipt.qtys[productId] = next;
+    },
+
+    receiptItems() {
+      return this.products
+        .filter((p) => this.qtyOf(p.id) > 0)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          price: Number(p.price) || 0,
+          qty: this.qtyOf(p.id),
+          subtotal: (Number(p.price) || 0) * this.qtyOf(p.id),
+        }));
+    },
+
+    receiptTotal() {
+      return this.receiptItems().reduce((sum, item) => sum + item.subtotal, 0);
+    },
+
+    receiptDateLabel() {
+      const now = new Date();
+      const tgl = new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(now);
+      return tgl + ', ' + timeStr(now) + ' WIB';
+    },
+
+    buildReceiptText() {
+      const items = this.receiptItems();
+      const lines = [];
+      lines.push('*' + this.storeName + '*');
+      lines.push('Nota Pesanan');
+      lines.push('--------------------------------');
+      lines.push('Tanggal : ' + this.receiptDateLabel());
+      lines.push('Pembeli : ' + ((this.receipt.buyer || '').trim() || '-'));
+      lines.push('Pembayaran : ' + this.receipt.payment);
+      lines.push('--------------------------------');
+      items.forEach((item, i) => {
+        lines.push((i + 1) + '. ' + item.name + ' x' + item.qty + ' - ' + fmtRupiah(item.subtotal));
+      });
+      lines.push('--------------------------------');
+      if ((this.receipt.note || '').trim()) lines.push('Catatan: ' + this.receipt.note.trim());
+      lines.push('*Total Bayar: ' + fmtRupiah(this.receiptTotal()) + '*');
+      lines.push('Terima kasih atas pembelian Anda!');
+      return lines.join('\n');
+    },
+
+    printReceipt() {
+      if (!this.receiptItems().length) return;
+      // CSS @media print di style.css memastikan hanya nota yang tercetak.
+      window.print();
+    },
+
+    waCtaUrl(message) {
+      return 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(message);
+    },
+
+    async copyReceipt() {
+      if (!this.receiptItems().length) return;
+      const text = this.buildReceiptText();
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        // Fallback untuk konteks di mana Clipboard API tidak tersedia (mis. file://).
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } catch (err) { /* abaikan — feedback tetap ditampilkan */ }
+        ta.remove();
+      }
+      this.copyFeedback = true;
+      if (this.copyTimer) clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => {
+        this.copyFeedback = false;
+      }, 2000);
+    },
+  }));
+});

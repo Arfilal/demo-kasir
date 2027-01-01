@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyntaxLab Kasir &amp; Laba — Demo POS untuk UMKM</title>
+  <meta name="description" content="Simulasi kasir, hitung HPP, & rekap laba otomatis untuk UMKM. Demo interaktif oleh SyntaxLab." />
+
+  <!-- Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'ui-sans-system', 'system-ui', 'sans-serif'],
+          },
+          boxShadow: {
+            xs: '0 1px 2px rgb(15 23 42 / 0.04)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Alpine.js (CDN) -->
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body class="bg-[#F8FAFC] text-zinc-900 antialiased" x-data="posApp" x-init="init()">
+
+  <!-- ══════════════════ TOP UTILITY BAR ══════════════════ -->
+  <header class="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/90 backdrop-blur">
+    <div class="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:flex-nowrap">
+
+      <!-- Kiri: Live indicator -->
+      <div class="flex min-w-0 items-center gap-2.5">
+        <span class="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70"></span>
+          <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+        </span>
+        <p class="flex min-w-0 items-baseline gap-2 text-[13px] leading-tight">
+          <span class="shrink-0 font-bold text-emerald-700">Live Sandbox · SyntaxLab</span>
+          <span class="hidden truncate text-zinc-500 md:inline">Simulasi kasir, hitung HPP, &amp; rekap laba otomatis untuk UMKM.</span>
+        </p>
+      </div>
+
+      <!-- Kanan -->
+      <div class="ml-auto flex items-center gap-2 sm:gap-3">
+        <!-- Role switcher -->
+        <div class="flex items-center gap-0.5 rounded-full bg-zinc-100 p-0.5" role="group" aria-label="Peran simulasi">
+          <button type="button"
+                  class="role-btn rounded-full px-3 py-1 text-xs font-semibold text-zinc-500 transition"
+                  :class="role === 'owner' && 'role-active'"
+                  :aria-pressed="role === 'owner'"
+                  @click="setRole('owner')">Owner</button>
+          <button type="button"
+                  class="role-btn rounded-full px-3 py-1 text-xs font-semibold text-zinc-500 transition"
+                  :class="role === 'kasir' && 'role-active'"
+                  :aria-pressed="role === 'kasir'"
+                  @click="setRole('kasir')">Kasir</button>
+        </div>
+
+        <!-- Reset -->
+        <button type="button" @click="resetDemo()" title="Reset demo"
+                aria-label="Reset demo"
+                class="grid h-8 w-8 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-900">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+
+        <!-- Pesan Sistem -->
+        <a :href="waCtaUrl('Halo SyntaxLab, saya tertarik dengan sistem kasir & laporan laba untuk bisnis saya.')"
+           target="_blank" rel="noopener noreferrer"
+           class="btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span class="hidden sm:inline">Pesan Sistem</span><span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex items-start">
+
+    <!-- ══════════════════ SIDEBAR (Desktop) ══════════════════ -->
+    <aside class="sticky top-[44px] hidden h-[calc(100vh-44px)] w-60 shrink-0 flex-col border-r border-[#E2E8F0] bg-white px-4 py-5 lg:flex">
+      <!-- Logo -->
+      <div class="flex items-center gap-3 px-1">
+        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-zinc-900 text-white">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        </div>
+        <div class="min-w-0 leading-tight">
+          <p class="truncate text-[15px] font-extrabold tracking-tight text-zinc-900">SyntaxLab</p>
+          <p class="text-[11px] font-medium text-zinc-500">Kasir &amp; Laba · POS &amp; Profit Tracker</p>
+        </div>
+      </div>
+
+      <!-- Nama toko -->
+      <div class="mt-6 px-1">
+        <label for="storeNameDesktop" class="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Nama Toko</label>
+        <input id="storeNameDesktop" type="text" maxlength="40"
+               class="field"
+               x-model.debounce.300ms="storeName" @input="save()"
+               aria-label="Nama toko" />
+      </div>
+
+      <!-- Navigasi -->
+      <nav class="mt-6 space-y-1" aria-label="Navigasi utama">
+        <button type="button" @click="setTab('dashboard')"
+                class="nav-item flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-900"
+                :class="activeTab === 'dashboard' && 'nav-active'"
+                :aria-current="activeTab === 'dashboard' ? 'page' : false">
+          <svg class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          Dashboard &amp; Kasir
+        </button>
+        <button type="button" @click="setTab('hpp')"
+                class="nav-item flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-900"
+                :class="activeTab === 'hpp' && 'nav-active'"
+                :aria-current="activeTab === 'hpp' ? 'page' : false">
+          <svg class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="14"/><path d="M16 8h.01"/><path d="M12 11h.01"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/></svg>
+          Kalkulator HPP
+        </button>
+        <button type="button" @click="setTab('struk')"
+                class="nav-item flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-900"
+                :class="activeTab === 'struk' && 'nav-active'"
+                :aria-current="activeTab === 'struk' ? 'page' : false">
+          <svg class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>
+          Cetak Struk
+        </button>
+      </nav>
+
+      <!-- Promo / CTA bawah -->
+      <div class="mt-auto rounded-xl border border-[#E2E8F0] bg-zinc-50/60 p-4">
+        <div class="flex items-center gap-2">
+          <span class="grid h-6 w-6 place-items-center rounded-md bg-emerald-50 text-emerald-600">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </span>
+          <p class="text-xs font-bold text-zinc-900">Dibangun oleh SyntaxLab</p>
+        </div>
+        <p class="mt-2 text-xs leading-relaxed text-zinc-500">Butuh sistem kasir &amp; laporan laba kustom sesuai bisnis Anda?</p>
+        <a :href="waCtaUrl('Halo SyntaxLab, saya ingin konsultasi sistem kasir & laporan laba kustom untuk bisnis saya.')"
+           target="_blank" rel="noopener noreferrer"
+           class="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-zinc-900 underline decoration-zinc-300 underline-offset-4 transition hover:decoration-zinc-900">
+          Konsultasi via WhatsApp <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ══════════════════ KONTEN UTAMA ══════════════════ -->
+    <main class="min-w-0 flex-1 pb-24 lg:pb-10">
+      <div class="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8">
+
+        <!-- ─────────── HALAMAN 1: DASHBOARD & KASIR ─────────── -->
+        <section x-show="activeTab === 'dashboard'" x-transition.opacity.duration.150ms>
+
+          <!-- Header konten -->
+          <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="min-w-0">
+              <h1 class="text-2xl font-extrabold tracking-tight text-zinc-900 sm:text-[28px]">Ringkasan Penjualan &amp; Laba</h1>
+              <p class="mt-1 text-sm text-zinc-500">
+                <span class="font-medium text-zinc-700" x-text="storeName"></span>
+                <span class="mx-1.5 text-zinc-300">·</span>
+                <span x-text="role === 'owner' ? 'Akses Owner' : 'Akses Kasir'"></span>
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" @click="modalOpen = true" class="btn-outline inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Produk Baru
+              </button>
+              <button type="button" @click="scrollToCatalog()" class="btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Catat Penjualan
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Kartu KPI -->
+          <div class="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+
+            <!-- KPI 1: Omzet -->
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Total Omzet Hari Ini</p>
+                <span class="icon-box"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
+              </div>
+              <p class="mt-3 text-xl font-extrabold tracking-tight text-zinc-900 tabular-nums sm:text-2xl" x-text="rupiah(totalOmzet())">Rp 0</p>
+              <p class="mt-1 text-xs text-zinc-500 tabular-nums"><span x-text="todayCount()"></span> transaksi hari ini</p>
+            </div>
+
+            <!-- KPI 2: Modal / HPP -->
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Total Modal (HPP)</p>
+                <span class="icon-box"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg></span>
+              </div>
+              <p class="mt-3 text-xl font-extrabold tracking-tight text-zinc-900 tabular-nums sm:text-2xl" x-text="rupiah(totalModal())">Rp 0</p>
+              <p class="mt-1 text-xs text-zinc-500">Modal terpakai dari penjualan</p>
+            </div>
+
+            <!-- KPI 3: Laba Bersih (terkunci untuk Kasir) -->
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Laba Bersih Hari Ini</p>
+                <span class="icon-box"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span>
+              </div>
+              <div x-show="role === 'owner'">
+                <p class="mt-3 text-xl font-extrabold tracking-tight text-emerald-700 tabular-nums sm:text-2xl" x-text="rupiah(totalLaba())">Rp 0</p>
+                <p class="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-500">
+                  <span class="badge-emerald tabular-nums">Margin <span x-text="marginLabel()"></span></span>
+                </p>
+              </div>
+              <div x-show="role === 'kasir'" x-cloak>
+                <p class="mt-3 flex items-center gap-2 text-sm font-semibold text-zinc-500">
+                  <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Khusus Owner / Admin
+                </p>
+                <p class="mt-1.5 text-xs leading-relaxed text-zinc-400">Disembunyikan untuk peran Kasir</p>
+              </div>
+            </div>
+
+            <!-- KPI 4: Produk Terlaris -->
+            <div class="card p-4 sm:p-5">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Produk Terlaris</p>
+                <span class="icon-box"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg></span>
+              </div>
+              <p class="mt-3 truncate text-xl font-extrabold tracking-tight text-zinc-900 sm:text-2xl" x-text="bestSellerName()" title="Produk terlaris">—</p>
+              <p class="mt-1 text-xs text-zinc-500 tabular-nums" x-text="bestSellerQtyLabel()">Belum ada penjualan</p>
+            </div>
+          </div>
+
+          <!-- Area tengah: Grafik + Katalog/Riwayat -->
+          <div class="mt-4 grid gap-4 lg:grid-cols-[3fr_2fr]">
+
+            <!-- Grafik -->
+            <div class="card p-4 sm:p-5">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-[15px] font-bold tracking-tight text-zinc-900">Pergerakan Omzet vs Laba</h2>
+                  <p class="mt-0.5 text-xs text-zinc-500">7 hari terakhir</p>
+                </div>
+                <span x-show="role === 'kasir'" x-cloak class="badge-amber">Laba · Khusus Owner</span>
+              </div>
+              <div class="relative mt-4 h-64 sm:h-72">
+                <canvas id="omzetChart" aria-label="Grafik omzet dan laba 7 hari terakhir"></canvas>
+              </div>
+            </div>
+
+            <!-- Katalog + Riwayat -->
+            <div class="space-y-4">
+              <!-- Katalog -->
+              <div class="card p-4 sm:p-5" id="katalogKasir">
+                <h2 class="text-[15px] font-bold tracking-tight text-zinc-900">Katalog Kasir Cepat</h2>
+                <p class="mt-0.5 text-xs text-zinc-500">Ketuk “+ Jual” untuk mencatat 1 transaksi.</p>
+
+                <div class="mt-4 space-y-2.5">
+                  <template x-for="product in products" :key="product.id">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50/60 px-3.5 py-3">
+                      <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-zinc-900" x-text="product.name"></p>
+                        <p class="mt-0.5 text-[11px] text-zinc-400 tabular-nums">
+                          Modal <span class="text-rose-600" x-text="rupiah(product.cost)"></span>
+                          <span class="mx-1 text-zinc-300">·</span>
+                          Jual <span class="font-semibold text-zinc-700" x-text="rupiah(product.price)"></span>
+                        </p>
+                      </div>
+                      <button type="button" @click="addSale(product)"
+                              class="btn-primary shrink-0 rounded-lg px-3 py-2 text-xs font-semibold"
+                              :aria-label="'Jual ' + product.name">+ Jual</button>
+                    </div>
+                  </template>
+                  <p x-show="products.length === 0" class="rounded-xl border border-dashed border-zinc-200 py-6 text-center text-xs text-zinc-400">
+                    Belum ada produk. Tambahkan lewat tombol “Produk Baru”.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Riwayat -->
+              <div class="card p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="text-[15px] font-bold tracking-tight text-zinc-900">Transaksi Terbaru</h2>
+                  <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-600 tabular-nums" x-text="todayCount() + ' hari ini'"></span>
+                </div>
+
+                <div class="mt-3 divide-y divide-zinc-50">
+                  <template x-for="tx in todayTransactionsDesc()" :key="tx.id">
+                    <div class="flex items-center gap-3 py-2.5">
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium text-zinc-800" x-text="tx.name"></p>
+                        <p class="text-[11px] text-zinc-400 tabular-nums"><span x-text="tx.time"></span> · <span x-text="tx.qty"></span> pcs</p>
+                      </div>
+                      <span class="badge-emerald shrink-0">Lunas</span>
+                      <p class="w-[86px] shrink-0 text-right text-sm font-semibold text-zinc-900 tabular-nums" x-text="rupiah(tx.total)"></p>
+                      <button type="button" @click="deleteTransaction(tx.id)"
+                              aria-label="Hapus transaksi"
+                              class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                  </template>
+                  <p x-show="todayTransactions().length === 0" class="py-6 text-center text-xs text-zinc-400">
+                    Belum ada transaksi hari ini. Ketuk “+ Jual” pada katalog untuk mulai.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ─────────── HALAMAN 2: KALKULATOR HPP ─────────── -->
+        <section x-show="activeTab === 'hpp'" x-cloak x-transition.opacity.duration.150ms>
+          <h1 class="text-2xl font-extrabold tracking-tight text-zinc-900 sm:text-[28px]">Kalkulator HPP &amp; Harga Jual</h1>
+          <p class="mt-1 text-sm text-zinc-500">Hitung modal per pcs, tentukan harga jual berdasarkan target margin, lalu simpan ke katalog kasir.</p>
+
+          <div class="card mt-6 grid lg:grid-cols-2 lg:divide-x lg:divide-zinc-100">
+            <!-- Kolom input -->
+            <div class="p-5 sm:p-6">
+              <h2 class="text-sm font-bold uppercase tracking-wide text-zinc-400">Input Biaya</h2>
+
+              <div class="mt-5 space-y-4">
+                <div>
+                  <label for="hppName" class="mb-1.5 block text-xs font-semibold text-zinc-600">Nama Produk</label>
+                  <input id="hppName" type="text" class="field" placeholder="cth. Es Kopi Susu Aren" x-model="hpp.name" />
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label for="hppMaterial" class="mb-1.5 block text-xs font-semibold text-zinc-600">Biaya Bahan Baku (Rp)</label>
+                    <input id="hppMaterial" type="number" min="0" step="1" inputmode="numeric" class="field tabular-nums" placeholder="0" x-model.number="hpp.material" />
+                  </div>
+                  <div>
+                    <label for="hppPackaging" class="mb-1.5 block text-xs font-semibold text-zinc-600">Kemasan &amp; Operasional (Rp)</label>
+                    <input id="hppPackaging" type="number" min="0" step="1" inputmode="numeric" class="field tabular-nums" placeholder="0" x-model.number="hpp.packagingOp" />
+                  </div>
+                </div>
+
+                <div>
+                  <div class="mb-1.5 flex items-end justify-between">
+                    <label for="hppMargin" class="block text-xs font-semibold text-zinc-600">Target Margin Keuntungan</label>
+                    <span class="rounded-md bg-zinc-900 px-2 py-0.5 text-xs font-bold text-white tabular-nums"><span x-text="hpp.margin"></span>%</span>
+                  </div>
+                  <input id="hppMargin" type="range" min="10" max="100" step="1" class="slider w-full" x-model.number="hpp.margin" aria-label="Target margin keuntungan dalam persen" />
+                  <div class="mt-1 flex justify-between text-[10px] font-medium text-zinc-400 tabular-nums"><span>10%</span><span>100%</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kolom hasil -->
+            <div class="border-t border-zinc-100 p-5 sm:p-6 lg:border-t-0">
+              <h2 class="text-sm font-bold uppercase tracking-wide text-zinc-400">Hasil Analisis</h2>
+
+              <dl class="mt-4 divide-y divide-dashed divide-zinc-100 text-sm">
+                <div class="flex items-center justify-between py-3">
+                  <dt class="text-zinc-500">Total HPP per pcs</dt>
+                  <dd class="font-bold text-zinc-900 tabular-nums" x-text="rupiah(hppTotal())"></dd>
+                </div>
+                <div class="flex items-center justify-between py-3">
+                  <dt class="text-zinc-500">Laba bersih per pcs</dt>
+                  <dd><span class="badge-emerald tabular-nums" x-text="rupiah(hppProfit())"></span></dd>
+                </div>
+                <div class="flex items-center justify-between py-3">
+                  <dt class="text-zinc-500">Proyeksi laba 30 hari <span class="text-zinc-400">(30 pcs/hari)</span></dt>
+                  <dd class="font-bold text-zinc-900 tabular-nums" x-text="rupiah(hppProjection())"></dd>
+                </div>
+              </dl>
+
+              <div class="mt-2 rounded-xl bg-zinc-50 p-4 text-center">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Rekomendasi Harga Jual</p>
+                <p class="mt-1 text-3xl font-extrabold tracking-tight text-zinc-900 tabular-nums sm:text-4xl" x-text="rupiah(hppPrice())">Rp 0</p>
+              </div>
+
+              <button type="button" @click="saveHppToCatalog()"
+                      :disabled="!hpp.name.trim() || hppTotal() <= 0"
+                      class="btn-primary mt-5 w-full rounded-lg px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+                Simpan ke Katalog Kasir
+              </button>
+              <p class="mt-2.5 text-center text-[11px] leading-relaxed text-zinc-400">
+                Harga jual = HPP ÷ (1 − margin). Isi nama produk &amp; biaya untuk mengaktifkan tombol simpan.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ─────────── HALAMAN 3: CETAK STRUK ─────────── -->
+        <section x-show="activeTab === 'struk'" x-cloak x-transition.opacity.duration.150ms>
+          <h1 class="text-2xl font-extrabold tracking-tight text-zinc-900 sm:text-[28px]">Buat &amp; Cetak Struk</h1>
+          <p class="mt-1 text-sm text-zinc-500">Susun pesanan pembeli, lalu salin teks notanya atau cetak struknya langsung.</p>
+
+          <div class="mt-6 grid items-start gap-4 lg:grid-cols-2">
+            <!-- Kolom form -->
+            <div class="card p-5 sm:p-6">
+              <div class="space-y-4">
+                <div>
+                  <label for="receiptBuyer" class="mb-1.5 block text-xs font-semibold text-zinc-600">Nama Pembeli</label>
+                  <input id="receiptBuyer" type="text" class="field" placeholder="cth. Budi" x-model="receipt.buyer" />
+                </div>
+                <div>
+                  <label for="receiptPayment" class="mb-1.5 block text-xs font-semibold text-zinc-600">Metode Pembayaran</label>
+                  <select id="receiptPayment" class="field" x-model="receipt.payment">
+                    <option>Tunai</option>
+                    <option>QRIS</option>
+                    <option>Transfer Bank</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="receiptNote" class="mb-1.5 block text-xs font-semibold text-zinc-600">Catatan Pesanan</label>
+                  <textarea id="receiptNote" rows="3" class="field resize-none" placeholder="cth. Less sugar, dipisah esnya" x-model="receipt.note"></textarea>
+                </div>
+              </div>
+
+              <div class="mt-6">
+                <p class="text-xs font-semibold text-zinc-600">Pilih Item &amp; Kuantitas</p>
+                <div class="mt-3 space-y-2.5">
+                  <template x-for="product in products" :key="product.id">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition"
+                         :class="qtyOf(product.id) > 0 ? 'stepper-active' : 'stepper-idle'">
+                      <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-zinc-900" x-text="product.name"></p>
+                        <p class="text-[11px] text-zinc-400 tabular-nums" x-text="rupiah(product.price)"></p>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        <button type="button" @click="changeQty(product.id, -1)" :disabled="qtyOf(product.id) === 0"
+                                aria-label="Kurangi jumlah"
+                                class="grid h-8 w-8 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-bold text-zinc-600 transition hover:border-zinc-300 disabled:cursor-not-allowed disabled:opacity-40">−</button>
+                        <span class="w-8 text-center text-sm font-bold text-zinc-900 tabular-nums" x-text="qtyOf(product.id)"></span>
+                        <button type="button" @click="changeQty(product.id, 1)"
+                                aria-label="Tambah jumlah"
+                                class="grid h-8 w-8 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-bold text-zinc-900 transition hover:border-zinc-900">+</button>
+                      </div>
+                    </div>
+                  </template>
+                  <p x-show="products.length === 0" class="rounded-xl border border-dashed border-zinc-200 py-6 text-center text-xs text-zinc-400">
+                    Belum ada produk di katalog.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kolom preview -->
+            <div>
+              <div id="receiptPreview" class="rounded-xl border border-zinc-200 bg-zinc-50 p-5 font-mono text-[13px] leading-relaxed text-zinc-800 sm:p-6">
+                <p class="text-center text-sm font-bold tracking-wide text-zinc-900" x-text="storeName"></p>
+                <p class="mt-0.5 text-center text-[11px] uppercase tracking-widest text-zinc-400">Nota Pesanan</p>
+                <p class="mt-1 text-center text-[11px] text-zinc-500" x-text="receiptDateLabel()"></p>
+
+                <hr class="my-4 border-dashed border-zinc-300" />
+
+                <div class="flex justify-between gap-3">
+                  <span class="text-zinc-500">Pembeli</span>
+                  <span class="text-right font-semibold text-zinc-900" x-text="receipt.buyer.trim() || '—'"></span>
+                </div>
+                <div class="mt-1 flex justify-between gap-3">
+                  <span class="text-zinc-500">Pembayaran</span>
+                  <span class="text-right font-semibold text-zinc-900" x-text="receipt.payment"></span>
+                </div>
+
+                <hr class="my-4 border-dashed border-zinc-300" />
+
+                <template x-for="item in receiptItems()" :key="item.id">
+                  <div class="flex items-baseline justify-between gap-3 py-0.5">
+                    <span class="min-w-0">
+                      <span class="block truncate" x-text="item.name"></span>
+                      <span class="text-[11px] text-zinc-400 tabular-nums"><span x-text="item.qty"></span> × <span x-text="rupiah(item.price)"></span></span>
+                    </span>
+                    <span class="shrink-0 tabular-nums" x-text="rupiah(item.subtotal)"></span>
+                  </div>
+                </template>
+                <p x-show="receiptItems().length === 0" class="py-6 text-center text-xs text-zinc-400">Belum ada item dipilih.</p>
+
+                <template x-if="receipt.note.trim()">
+                  <div class="mt-2 rounded-lg bg-white/70 px-3 py-2 text-[12px] text-zinc-600">
+                    <span class="font-semibold text-zinc-800">Catatan:</span> <span x-text="receipt.note"></span>
+                  </div>
+                </template>
+
+                <hr class="my-4 border-dashed border-zinc-300" />
+
+                <div class="flex items-baseline justify-between">
+                  <span class="font-bold text-zinc-900">Total Bayar</span>
+                  <span class="text-base font-bold text-zinc-900 tabular-nums" x-text="rupiah(receiptTotal())"></span>
+                </div>
+                <p class="mt-3 text-center text-[11px] text-zinc-400">Terima kasih atas pembelian Anda!</p>
+              </div>
+
+              <div class="mt-3 flex gap-3">
+                <button type="button" @click="copyReceipt()" :disabled="receiptItems().length === 0"
+                        class="btn-outline flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span x-text="copyFeedback ? 'Tersalin ✓' : 'Salin Teks Nota'"></span>
+                </button>
+                <button type="button" @click="printReceipt()" :disabled="receiptItems().length === 0"
+                        class="btn-primary flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+                  Cetak Struk
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ══════════════════ BOTTOM NAV (Mobile) ══════════════════ -->
+  <nav class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-[#E2E8F0] bg-white lg:hidden" aria-label="Navigasi bawah">
+    <button type="button" @click="setTab('dashboard')"
+            class="bottom-nav-item flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-zinc-500"
+            :class="activeTab === 'dashboard' && 'nav-active'"
+            :aria-current="activeTab === 'dashboard' ? 'page' : false">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </button>
+    <button type="button" @click="setTab('hpp')"
+            class="bottom-nav-item flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-zinc-500"
+            :class="activeTab === 'hpp' && 'nav-active'"
+            :aria-current="activeTab === 'hpp' ? 'page' : false">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M16 8h.01"/><path d="M12 11h.01"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/></svg>
+      Kalkulator HPP
+    </button>
+    <button type="button" @click="setTab('struk')"
+            class="bottom-nav-item flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-zinc-500"
+            :class="activeTab === 'struk' && 'nav-active'"
+            :aria-current="activeTab === 'struk' ? 'page' : false">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>
+      Cetak Struk
+    </button>
+  </nav>
+
+  <!-- ══════════════════ MODAL TAMBAH PRODUK ══════════════════ -->
+  <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center"
+       role="dialog" aria-modal="true" aria-labelledby="modalTitle"
+       x-on:keydown.escape.window="modalOpen = false">
+    <div class="absolute inset-0 bg-zinc-950/40" @click="modalOpen = false" x-transition.opacity></div>
+
+    <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" x-transition.scale.95>
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="modalTitle" class="text-lg font-extrabold tracking-tight text-zinc-900">Tambah Produk Baru</h2>
+          <p class="mt-0.5 text-xs text-zinc-500">Produk langsung tampil di katalog kasir &amp; pemilih struk.</p>
+        </div>
+        <button type="button" @click="modalOpen = false" aria-label="Tutup modal"
+                class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form class="mt-5 space-y-4" @submit.prevent="addProductFromModal()">
+        <div>
+          <label for="newName" class="mb-1.5 block text-xs font-semibold text-zinc-600">Nama Produk</label>
+          <input id="newName" type="text" required class="field" placeholder="cth. Es Kopi Susu Aren" x-model="newProduct.name" />
+        </div>
+        <div>
+          <label for="newSku" class="mb-1.5 block text-xs font-semibold text-zinc-600">SKU <span class="font-normal text-zinc-400">(opsional)</span></label>
+          <input id="newSku" type="text" class="field" placeholder="Otomatis bila dikosongkan" x-model="newProduct.sku" />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label for="newCost" class="mb-1.5 block text-xs font-semibold text-zinc-600">Harga Modal (Rp)</label>
+            <input id="newCost" type="number" required min="0" step="1" inputmode="numeric" class="field tabular-nums" placeholder="0" x-model.number="newProduct.cost" />
+          </div>
+          <div>
+            <label for="newPrice" class="mb-1.5 block text-xs font-semibold text-zinc-600">Harga Jual (Rp)</label>
+            <input id="newPrice" type="number" required min="1" step="1" inputmode="numeric" class="field tabular-nums" placeholder="0" x-model.number="newProduct.price" />
+          </div>
+        </div>
+        <p x-show="newProductMarginLabel()" x-cloak class="text-xs text-zinc-500 tabular-nums" x-text="newProductMarginLabel()"></p>
+
+        <div class="flex gap-3 pt-1">
+          <button type="button" @click="modalOpen = false" class="btn-outline flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold">Batal</button>
+          <button type="submit" class="btn-primary flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold">Tambah Produk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Chart.js (CDN) lalu logika aplikasi -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
