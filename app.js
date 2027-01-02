@@ -546,6 +546,7 @@ document.addEventListener('alpine:init', () => {
             legend: {
               position: 'top',
               align: 'end',
+              onClick: () => {},
               labels: {
                 usePointStyle: true,
                 pointStyle: 'circle',
