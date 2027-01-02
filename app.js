@@ -21,6 +21,20 @@ const SAMPLE_HISTORY = [
   { omzet: 235000, laba: 128000 },
 ];
 
+/* Biaya bulanan bawaan: sewa, gaji, listrik, dan lainnya */
+const BIAYA_BULANAN_DEFAULT = { sewa: 500000, gaji: 300000, listrik: 100000, lainnya: 0 };
+
+function normalisasiBiayaBulanan(sumber) {
+  const hasil = { ...BIAYA_BULANAN_DEFAULT };
+  if (sumber && typeof sumber === 'object') {
+    Object.keys(hasil).forEach((kunci) => {
+      const nilai = Number(sumber[kunci]);
+      hasil[kunci] = Number.isFinite(nilai) ? Math.max(0, nilai) : BIAYA_BULANAN_DEFAULT[kunci];
+    });
+  }
+  return hasil;
+}
+
 /* ── Helper format & tanggal ─────────────────────────────── */
 function fmtRupiah(n) {
   const v = Math.round(Number(n) || 0);
@@ -127,6 +141,7 @@ document.addEventListener('alpine:init', () => {
     receipt: { buyer: '', payment: 'Tunai', note: '', qtys: {} },
     copyFeedback: false,
     copyTimer: null,
+    biayaBulanan: { ...BIAYA_BULANAN_DEFAULT },
 
     /* Tur onboarding (popup sambutan + highlight langkah) */
     tourSeen: false,
@@ -135,12 +150,12 @@ document.addEventListener('alpine:init', () => {
     tourStep: 0,
     tourPos: { top: 0, left: 0 },
     tourSteps: [
-      { target: '#kpiGrid', tab: 'dashboard', dynamic: 'kpi', title: 'Ringkasan real-time', text: 'Omzet, modal (HPP), dan laba bersih hari ini terhitung otomatis setiap penjualan dicatat.' },
-      { target: '#katalogKasir', tab: 'dashboard', title: 'Catat penjualan 1 klik', text: 'Klik tombol "+ Jual" pada produk — transaksi langsung tercatat dan angka di langkah sebelumnya berubah. Silakan coba, lalu lanjut.' },
-      { target: '#chartCard', tab: 'dashboard', dynamic: 'chart', title: 'Grafik 7 hari terakhir', text: 'Batang hitam adalah omzet, abu-abu adalah laba bersih. Batang "Hari Ini" bergerak mengikuti transaksi.' },
-      { target: '#roleSwitcher', tab: 'dashboard', title: 'Mode Owner & Kasir', text: 'Klik Kasir: laba bersih, margin, dan batang laba pada grafik langsung disembunyikan. Klik Owner untuk membukanya lagi.' },
-      { target: '#hppCard', tab: 'hpp', title: 'Kalkulator HPP & harga jual', text: 'Isi biaya bahan dan kemasan, geser target margin — harga jual ideal, laba per pcs, dan proyeksinya terhitung. Lalu simpan ke katalog.' },
-      { target: '#receiptItems', tab: 'struk', title: 'Buat & cetak struk', text: 'Atur jumlah item untuk melihat preview nota terupdate, lalu klik Cetak Struk atau Salin Teks Nota.' },
+      { id: 'kpi', target: '#kpiGrid', tab: 'dashboard', dynamic: 'kpi', title: 'Ringkasan real-time', text: 'Omzet, modal (HPP), dan laba kotor hari ini terhitung otomatis setiap penjualan dicatat.' },
+      { id: 'katalog', target: '#katalogKasir', tab: 'dashboard', title: 'Catat penjualan 1 klik', text: 'Klik tombol "+ Jual" pada produk — transaksi langsung tercatat dan angka di langkah sebelumnya berubah. Silakan coba, lalu lanjut.' },
+      { id: 'chart', target: '#chartCard', tab: 'dashboard', dynamic: 'chart', title: 'Grafik 7 hari terakhir', text: 'Batang hitam adalah omzet, abu-abu adalah laba kotor. Batang "Hari Ini" bergerak mengikuti transaksi.' },
+      { id: 'role', target: '#roleSwitcher', tab: 'dashboard', dynamic: 'role', title: 'Mode Owner & Kasir', text: 'Klik Kasir: laba kotor, margin kotor, laba bersih, dan input biaya langsung disembunyikan. Klik Owner untuk membukanya lagi.' },
+      { id: 'hpp', target: '#hppCard', tab: 'hpp', title: 'Kalkulator HPP & harga jual', text: 'Isi biaya bahan dan kemasan, geser target margin — harga jual ideal, laba kotor per pcs, dan proyeksinya terhitung. Lalu simpan ke katalog.' },
+      { id: 'struk', target: '#receiptItems', tab: 'struk', title: 'Buat & cetak struk', text: 'Atur jumlah item untuk melihat preview nota terupdate, lalu klik Cetak Struk atau Salin Teks Nota.' },
     ],
 
     /* ── Siklus hidup ── */
@@ -154,6 +169,7 @@ document.addEventListener('alpine:init', () => {
           ? stored.transactions
           : seedTransactions(this.products);
         this.tourSeen = stored.tourSeen === true;
+        this.biayaBulanan = normalisasiBiayaBulanan(stored.biayaBulanan);
       } else {
         this.products = seedProducts();
         this.transactions = seedTransactions(this.products);
@@ -175,6 +191,7 @@ document.addEventListener('alpine:init', () => {
             products: this.products,
             transactions: this.transactions,
             tourSeen: this.tourSeen,
+            biayaBulanan: this.biayaBulanan,
           })
         );
       } catch (e) {
@@ -194,9 +211,26 @@ document.addEventListener('alpine:init', () => {
     },
 
     setRole(role) {
+      // Ingat langkah tur saat ini berdasarkan identitas targetnya,
+      // bukan nomor urut, agar tetap sama setelah daftar langkah berubah.
+      const langkahAktif = this.currentTourStep();
+      const idLangkahAktif = langkahAktif && langkahAktif.id ? langkahAktif.id : null;
       this.role = role;
       this.save();
       this.updateChart();
+      if (role === 'kasir' && this.activeTab === 'hpp') this.setTab('dashboard');
+      if (this.tourActive && idLangkahAktif) {
+        const langkahTerlihat = this.langkahTurTerlihat();
+        let indeksBaru = langkahTerlihat.findIndex((langkah) => langkah.id === idLangkahAktif);
+        if (indeksBaru < 0) {
+          const posisiLama = this.tourSteps.findIndex((langkah) => langkah.id === idLangkahAktif);
+          indeksBaru = langkahTerlihat.findIndex(
+            (langkah) => this.tourSteps.indexOf(langkah) > posisiLama
+          );
+        }
+        if (indeksBaru >= 0) this.goTourStep(indeksBaru);
+        else this.endTour();
+      }
     },
 
     scrollToCatalog() {
@@ -222,6 +256,7 @@ document.addEventListener('alpine:init', () => {
       this.tourWelcome = false;
       this.tourActive = false;
       this.tourStep = 0;
+      this.biayaBulanan = { ...BIAYA_BULANAN_DEFAULT };
       this.clearTourHighlight();
       this.ensureReceiptQtys();
       this.save();
@@ -251,7 +286,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     goTourStep(index) {
-      const step = this.tourSteps[index];
+      const step = this.langkahTurTerlihat()[index];
       if (!step) return;
       this.tourStep = index;
       this.clearTourHighlight();
@@ -267,7 +302,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     nextTourStep() {
-      if (this.tourStep >= this.tourSteps.length - 1) {
+      if (this.tourStep >= this.langkahTurTerlihat().length - 1) {
         this.finishTour();
         return;
       }
@@ -307,21 +342,33 @@ document.addEventListener('alpine:init', () => {
       document.querySelectorAll('.tour-target-active').forEach((el) => el.classList.remove('tour-target-active'));
     },
 
+    langkahTurTerlihat() {
+      // Langkah Kalkulator HPP hanya tersedia untuk Owner.
+      return this.role === 'kasir'
+        ? this.tourSteps.filter((langkah) => langkah.tab !== 'hpp')
+        : this.tourSteps;
+    },
+
     currentTourStep() {
-      return this.tourSteps[this.tourStep] || {};
+      return this.langkahTurTerlihat()[this.tourStep] || {};
     },
 
     tourStepText() {
       const step = this.currentTourStep();
       if (step.dynamic === 'kpi') {
         return this.role === 'kasir'
-          ? 'Omzet dan modal tetap terlihat, tetapi laba bersih disembunyikan khusus untuk role Kasir. Di langkah 4 nanti kita buka sebagai Owner.'
-          : 'Omzet, modal (HPP), dan laba bersih hari ini terhitung otomatis setiap penjualan dicatat.';
+          ? 'Omzet tetap terlihat, tetapi laba kotor, margin kotor, dan laba bersih disembunyikan khusus untuk peran Kasir. Di langkah 4 nanti kita buka sebagai Owner.'
+          : 'Omzet, modal (HPP), dan laba kotor hari ini terhitung otomatis setiap penjualan dicatat. Laba bersih dikurangi biaya operasional per hari.';
       }
       if (step.dynamic === 'chart') {
         return this.role === 'kasir'
-          ? 'Batang hitam adalah omzet. Batang laba sengaja disembunyikan untuk role Kasir — kembali ke mode Owner untuk melihatnya.'
-          : 'Batang hitam adalah omzet, abu-abu adalah laba bersih. Batang "Hari Ini" bergerak mengikuti transaksi.';
+          ? 'Batang hitam adalah omzet. Batang laba kotor sengaja disembunyikan untuk peran Kasir — kembali ke mode Owner untuk melihatnya.'
+          : 'Batang hitam adalah omzet, abu-abu adalah laba kotor. Batang "Hari Ini" bergerak mengikuti transaksi.';
+      }
+      if (step.dynamic === 'role') {
+        return this.role === 'kasir'
+          ? 'Sedang mode Kasir: laba kotor, margin kotor, laba bersih, input biaya, dan Kalkulator HPP disembunyikan. Klik Owner untuk membuka semuanya.'
+          : 'Klik Kasir: laba kotor, margin kotor, laba bersih, input biaya, dan menu Kalkulator HPP langsung disembunyikan. Klik Owner untuk membukanya lagi.';
       }
       return step.text || '';
     },
@@ -379,6 +426,22 @@ document.addEventListener('alpine:init', () => {
 
     totalLaba() {
       return this.totalOmzet() - this.totalModal();
+    },
+
+    totalBiayaBulanan() {
+      // Nilai kosong atau negatif selalu dihitung sebagai 0.
+      return ['sewa', 'gaji', 'listrik', 'lainnya'].reduce((total, kunci) => {
+        const nilai = Number(this.biayaBulanan ? this.biayaBulanan[kunci] : 0) || 0;
+        return total + Math.max(0, nilai);
+      }, 0);
+    },
+
+    biayaHarian() {
+      return this.totalBiayaBulanan() / 30;
+    },
+
+    labaBersih() {
+      return this.totalLaba() - this.biayaHarian();
     },
 
     marginLabel() {
@@ -465,7 +528,7 @@ document.addEventListener('alpine:init', () => {
               categoryPercentage: 0.7,
             },
             {
-              label: 'Laba Bersih',
+              label: 'Laba Kotor',
               data: this.labaSeries(),
               backgroundColor: '#CBD5E1',
               borderRadius: 4,
@@ -581,7 +644,7 @@ document.addEventListener('alpine:init', () => {
       const price = Number(this.newProduct.price) || 0;
       if (cost <= 0 || price <= 0) return '';
       const pct = ((price - cost) / price) * 100;
-      return 'Margin kotor ' + pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '% · laba ' + fmtRupiah(price - cost) + ' per pcs';
+      return 'Margin kotor ' + pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '% · laba kotor ' + fmtRupiah(price - cost) + ' per pcs';
     },
 
     /* ── Kalkulator HPP ── */
@@ -592,8 +655,8 @@ document.addEventListener('alpine:init', () => {
     hppPrice() {
       const cost = this.hppTotal();
       if (cost <= 0) return 0;
-      // Margin 100% tidak terdefinisi secara matematis → clamp ke 99% agar bebas error.
-      const margin = Math.min(Math.max(Number(this.hpp.margin) || 0, 0), 99);
+      // Margin dibatasi 10 sampai 90 persen agar harga jual selalu terdefinisi.
+      const margin = Math.min(Math.max(Number(this.hpp.margin) || 0, 10), 90);
       return Math.round(cost / (1 - margin / 100));
     },
 
