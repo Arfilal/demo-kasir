@@ -211,3 +211,21 @@ input[type='number'] {
     color: #18181b;
   }
 }
+
+/* ── Tur onboarding: ring target aktif & posisi tooltip ── */
+.tour-target-active {
+  position: relative !important;
+  z-index: 56 !important;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #18181b !important;
+}
+
+@media (max-width: 639px) {
+  .tour-tooltip {
+    top: auto !important;
+    left: 12px !important;
+    right: 12px;
+    bottom: 76px;
+    width: auto !important;
+  }
+}

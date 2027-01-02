@@ -128,6 +128,21 @@ document.addEventListener('alpine:init', () => {
     copyFeedback: false,
     copyTimer: null,
 
+    /* Tur onboarding (popup sambutan + highlight langkah) */
+    tourSeen: false,
+    tourWelcome: false,
+    tourActive: false,
+    tourStep: 0,
+    tourPos: { top: 0, left: 0 },
+    tourSteps: [
+      { target: '#kpiGrid', tab: 'dashboard', dynamic: 'kpi', title: 'Ringkasan real-time', text: 'Omzet, modal (HPP), dan laba bersih hari ini terhitung otomatis setiap penjualan dicatat.' },
+      { target: '#katalogKasir', tab: 'dashboard', title: 'Catat penjualan 1 klik', text: 'Klik tombol "+ Jual" pada produk — transaksi langsung tercatat dan angka di langkah sebelumnya berubah. Silakan coba, lalu lanjut.' },
+      { target: '#chartCard', tab: 'dashboard', dynamic: 'chart', title: 'Grafik 7 hari terakhir', text: 'Batang hitam adalah omzet, abu-abu adalah laba bersih. Batang "Hari Ini" bergerak mengikuti transaksi.' },
+      { target: '#roleSwitcher', tab: 'dashboard', title: 'Mode Owner & Kasir', text: 'Klik Kasir: laba bersih, margin, dan batang laba pada grafik langsung disembunyikan. Klik Owner untuk membukanya lagi.' },
+      { target: '#hppCard', tab: 'hpp', title: 'Kalkulator HPP & harga jual', text: 'Isi biaya bahan dan kemasan, geser target margin — harga jual ideal, laba per pcs, dan proyeksinya terhitung. Lalu simpan ke katalog.' },
+      { target: '#receiptItems', tab: 'struk', title: 'Buat & cetak struk', text: 'Atur jumlah item untuk melihat preview nota terupdate, lalu klik Cetak Struk atau Salin Teks Nota.' },
+    ],
+
     /* ── Siklus hidup ── */
     init() {
       const stored = loadStored();
@@ -138,6 +153,7 @@ document.addEventListener('alpine:init', () => {
         this.transactions = Array.isArray(stored.transactions)
           ? stored.transactions
           : seedTransactions(this.products);
+        this.tourSeen = stored.tourSeen === true;
       } else {
         this.products = seedProducts();
         this.transactions = seedTransactions(this.products);
@@ -146,6 +162,7 @@ document.addEventListener('alpine:init', () => {
       this.ensureReceiptQtys();
       // DOM sudah ter-parse (script di akhir body); beri jeda 0 agar layout final.
       setTimeout(() => this.initChart(), 0);
+      this.maybeShowTour();
     },
 
     save() {
@@ -157,6 +174,7 @@ document.addEventListener('alpine:init', () => {
             role: this.role,
             products: this.products,
             transactions: this.transactions,
+            tourSeen: this.tourSeen,
           })
         );
       } catch (e) {
@@ -200,10 +218,136 @@ document.addEventListener('alpine:init', () => {
       this.newProduct = { name: '', sku: '', cost: '', price: '' };
       this.modalOpen = false;
       this.copyFeedback = false;
+      this.tourSeen = false;
+      this.tourWelcome = false;
+      this.tourActive = false;
+      this.tourStep = 0;
+      this.clearTourHighlight();
       this.ensureReceiptQtys();
       this.save();
       this.setTab('dashboard');
       this.updateChart();
+      this.maybeShowTour();
+    },
+
+    /* ── Tur onboarding ── */
+    maybeShowTour() {
+      if (this.tourSeen) return;
+      setTimeout(() => {
+        if (!this.tourSeen && !this.modalOpen && !this.tourActive) this.tourWelcome = true;
+      }, 600);
+    },
+
+    startTour() {
+      this.modalOpen = false;
+      this.endTour();
+      this.tourWelcome = true;
+    },
+
+    beginTour() {
+      this.tourWelcome = false;
+      this.tourActive = true;
+      this.goTourStep(0);
+    },
+
+    goTourStep(index) {
+      const step = this.tourSteps[index];
+      if (!step) return;
+      this.tourStep = index;
+      this.clearTourHighlight();
+      if (step.tab) this.setTab(step.tab);
+      setTimeout(() => {
+        const el = document.querySelector(step.target);
+        if (el) {
+          el.classList.add('tour-target-active');
+          el.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+        }
+        setTimeout(() => this.positionTour(), 50);
+      }, 60);
+    },
+
+    nextTourStep() {
+      if (this.tourStep >= this.tourSteps.length - 1) {
+        this.finishTour();
+        return;
+      }
+      this.goTourStep(this.tourStep + 1);
+    },
+
+    prevTourStep() {
+      if (this.tourStep > 0) this.goTourStep(this.tourStep - 1);
+    },
+
+    skipTour() {
+      this.tourWelcome = false;
+      this.endTour();
+      this.markTourSeen();
+    },
+
+    finishTour() {
+      this.tourWelcome = false;
+      this.endTour();
+      this.markTourSeen();
+    },
+
+    endTour() {
+      this.tourActive = false;
+      this.clearTourHighlight();
+    },
+
+    markTourSeen() {
+      if (!this.tourSeen) {
+        this.tourSeen = true;
+        this.save();
+      }
+    },
+
+    clearTourHighlight() {
+      if (typeof document === 'undefined' || !document.querySelectorAll) return;
+      document.querySelectorAll('.tour-target-active').forEach((el) => el.classList.remove('tour-target-active'));
+    },
+
+    currentTourStep() {
+      return this.tourSteps[this.tourStep] || {};
+    },
+
+    tourStepText() {
+      const step = this.currentTourStep();
+      if (step.dynamic === 'kpi') {
+        return this.role === 'kasir'
+          ? 'Omzet dan modal tetap terlihat, tetapi laba bersih disembunyikan khusus untuk role Kasir. Di langkah 4 nanti kita buka sebagai Owner.'
+          : 'Omzet, modal (HPP), dan laba bersih hari ini terhitung otomatis setiap penjualan dicatat.';
+      }
+      if (step.dynamic === 'chart') {
+        return this.role === 'kasir'
+          ? 'Batang hitam adalah omzet. Batang laba sengaja disembunyikan untuk role Kasir — kembali ke mode Owner untuk melihatnya.'
+          : 'Batang hitam adalah omzet, abu-abu adalah laba bersih. Batang "Hari Ini" bergerak mengikuti transaksi.';
+      }
+      return step.text || '';
+    },
+
+    positionTour() {
+      const step = this.currentTourStep();
+      if (!this.tourActive || !step.target) return;
+      const el = document.querySelector(step.target);
+      if (!el) return;
+      if (window.innerWidth < 640) {
+        this.tourPos = { top: 0, left: 0 };
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const w = Math.min(350, window.innerWidth - 24);
+      const left = Math.min(Math.max(12, r.left), Math.max(12, window.innerWidth - w - 12));
+      let top = r.bottom + 12;
+      const estH = 200;
+      if (top + estH > window.innerHeight - 12) top = Math.max(12, r.top - estH - 12);
+      this.tourPos = { top: Math.round(top), left: Math.round(left) };
+    },
+
+    tourTooltipStyle() {
+      const pos = this.tourPos;
+      if (typeof window !== 'undefined' && window.innerWidth < 640) return {};
+      return { top: pos.top + 'px', left: pos.left + 'px' };
     },
 
     /* ── Format ── */

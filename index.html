@@ -55,7 +55,7 @@
       <!-- Kanan -->
       <div class="ml-auto flex items-center gap-2 sm:gap-3">
         <!-- Role switcher -->
-        <div class="flex items-center gap-0.5 rounded-full bg-zinc-100 p-0.5" role="group" aria-label="Peran simulasi">
+        <div id="roleSwitcher" class="flex items-center gap-0.5 rounded-full bg-zinc-100 p-0.5" role="group" aria-label="Peran simulasi">
           <button type="button"
                   class="role-btn rounded-full px-3 py-1 text-xs font-semibold text-zinc-500 transition"
                   :class="role === 'owner' && 'role-active'"
@@ -67,6 +67,13 @@
                   :aria-pressed="role === 'kasir'"
                   @click="setRole('kasir')">Kasir</button>
         </div>
+
+        <!-- Panduan (tur) -->
+        <button type="button" @click="startTour()" title="Panduan penggunaan" aria-label="Buka panduan penggunaan"
+                class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-900 sm:px-3">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>
+          <span class="hidden sm:inline">Panduan</span>
+        </button>
 
         <!-- Reset -->
         <button type="button" @click="resetDemo()" title="Reset demo"
@@ -182,7 +189,7 @@
           </div>
 
           <!-- 4 Kartu KPI -->
-          <div class="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div id="kpiGrid" class="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
 
             <!-- KPI 1: Omzet -->
             <div class="card p-4 sm:p-5">
@@ -240,7 +247,7 @@
           <div class="mt-4 grid gap-4 lg:grid-cols-[3fr_2fr]">
 
             <!-- Grafik -->
-            <div class="card p-4 sm:p-5">
+            <div id="chartCard" class="card p-4 sm:p-5">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 class="text-[15px] font-bold tracking-tight text-zinc-900">Pergerakan Omzet vs Laba</h2>
@@ -319,7 +326,7 @@
           <h1 class="text-2xl font-extrabold tracking-tight text-zinc-900 sm:text-[28px]">Kalkulator HPP &amp; Harga Jual</h1>
           <p class="mt-1 text-sm text-zinc-500">Hitung modal per pcs, tentukan harga jual berdasarkan target margin, lalu simpan ke katalog kasir.</p>
 
-          <div class="card mt-6 grid lg:grid-cols-2 lg:divide-x lg:divide-zinc-100">
+          <div id="hppCard" class="card mt-6 grid lg:grid-cols-2 lg:divide-x lg:divide-zinc-100">
             <!-- Kolom input -->
             <div class="p-5 sm:p-6">
               <h2 class="text-sm font-bold uppercase tracking-wide text-zinc-400">Input Biaya</h2>
@@ -416,7 +423,7 @@
 
               <div class="mt-6">
                 <p class="text-xs font-semibold text-zinc-600">Pilih Item &amp; Kuantitas</p>
-                <div class="mt-3 space-y-2.5">
+                <div id="receiptItems" class="mt-3 space-y-2.5">
                   <template x-for="product in products" :key="product.id">
                     <div class="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition"
                          :class="qtyOf(product.id) > 0 ? 'stepper-active' : 'stepper-idle'">
@@ -532,6 +539,65 @@
       Cetak Struk
     </button>
   </nav>
+
+  <!-- ══════════════════ POPUP SAMBUTAN TUR (pertama kali) ══════════════════ -->
+  <div x-show="tourWelcome" x-cloak class="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center"
+       role="dialog" aria-modal="true" aria-labelledby="tourWelcomeTitle"
+       x-on:keydown.escape.window="if (tourWelcome) skipTour()">
+    <div class="absolute inset-0 bg-zinc-950/45" @click="skipTour()" x-transition.opacity></div>
+    <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" x-transition.scale.95>
+      <button type="button" @click="skipTour()" aria-label="Lewati panduan"
+              class="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="grid h-10 w-10 place-items-center rounded-xl bg-zinc-900 text-white">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>
+      </div>
+      <h2 id="tourWelcomeTitle" class="mt-4 text-lg font-extrabold tracking-tight text-zinc-900">Selamat datang di Demo Kasir SyntaxLab</h2>
+      <p class="mt-1.5 text-sm leading-relaxed text-zinc-500">Coba sendiri simulasi kasir, hitung HPP, dan cetak struk dalam tur singkat ±30 detik. Semua data hanya tersimpan di browser ini.</p>
+      <ul class="mt-4 space-y-2 text-sm text-zinc-600">
+        <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-900">1</span>Klik <b>+ Jual</b> dan lihat laba berubah real-time</li>
+        <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-900">2</span>Bandingkan mode <b>Owner</b> dan <b>Kasir</b></li>
+        <li class="flex items-start gap-2.5"><span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-900">3</span>Hitung harga jual di Kalkulator HPP, lalu cetak struknya</li>
+      </ul>
+      <div class="mt-6 flex gap-3">
+        <button type="button" @click="skipTour()" class="btn-outline flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold">Lewati</button>
+        <button type="button" @click="beginTour()" class="btn-primary flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold">Mulai Tur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════ TUR INTERAKTIF (highlight + tooltip) ══════════════════ -->
+  <div x-show="tourActive" x-cloak class="pointer-events-none fixed inset-0 z-[35]" aria-hidden="true">
+    <div class="absolute inset-0 bg-zinc-950/45" x-transition.opacity></div>
+  </div>
+  <div x-show="tourActive" x-cloak class="tour-tooltip card fixed z-[70] w-[min(350px,calc(100vw-24px))] p-4 shadow-xl"
+       :style="tourTooltipStyle()"
+       x-on:keydown.escape.window="if (tourActive) skipTour()"
+       x-on:resize.window="if (tourActive) positionTour()"
+       x-on:scroll.window.capture="if (tourActive) positionTour()"
+       x-transition.opacity.scale.95
+       role="dialog" aria-live="polite" aria-label="Panduan penggunaan">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-[11px] font-bold uppercase tracking-wide text-zinc-400 tabular-nums">Langkah <span x-text="tourStep + 1"></span> dari <span x-text="tourSteps.length"></span></p>
+      <button type="button" @click="skipTour()" aria-label="Lewati panduan"
+              class="grid h-7 w-7 place-items-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <h3 class="mt-1.5 text-sm font-bold tracking-tight text-zinc-900" x-text="currentTourStep().title"></h3>
+    <p class="mt-1 text-[13px] leading-relaxed text-zinc-600" x-text="tourStepText()"></p>
+    <div class="mt-3 h-1 overflow-hidden rounded-full bg-zinc-100">
+      <div class="h-full rounded-full bg-zinc-900 transition-all duration-300" :style="'width: ' + ((tourStep + 1) / tourSteps.length) * 100 + '%'"></div>
+    </div>
+    <div class="mt-3.5 flex items-center justify-between gap-2">
+      <button type="button" @click="skipTour()" class="text-xs font-semibold text-zinc-500 transition hover:text-zinc-900">Lewati</button>
+      <div class="flex gap-2">
+        <button type="button" x-show="tourStep > 0" @click="prevTourStep()" class="btn-outline rounded-lg px-3 py-1.5 text-xs font-semibold">Sebelumnya</button>
+        <button type="button" @click="nextTourStep()" class="btn-primary rounded-lg px-3.5 py-1.5 text-xs font-semibold" x-text="tourStep === tourSteps.length - 1 ? 'Selesai' : 'Lanjut'"></button>
+      </div>
+    </div>
+  </div>
 
   <!-- ══════════════════ MODAL TAMBAH PRODUK ══════════════════ -->
   <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center"
